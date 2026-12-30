@@ -48,6 +48,66 @@ state = {}
 
 describe "`#{pkg.name}@#{pkg.version}` on `node@#{process.version}`", () ->
 
+	describe "literal object property names", () ->
+		for useClones in [true, false]
+			do (useClones) ->
+				it "treats inherited names as misses (useClones=#{useClones})", () ->
+					cache = new nodeCache({ checkperiod: 0, useClones })
+					for key in ["toString", "constructor", "hasOwnProperty", "__proto__"]
+						cache.has(key).should.eql false
+						should.equal cache.get(key), undefined
+						cache.mget([key]).should.eql {}
+						cache.del(key).should.eql 0
+						cache.ttl(key, 10).should.eql false
+						should.equal cache.getTtl(key), undefined
+					cache.getStats().should.eql { hits: 0, misses: 8, keys: 0, ksize: 0, vsize: 0 }
+					return
+
+				it "stores and deletes reserved names (useClones=#{useClones})", () ->
+					cache = new nodeCache({ checkperiod: 0, useClones })
+					keys = ["toString", "constructor", "hasOwnProperty", "__proto__"]
+					for key in keys
+						cache.set(key, 42).should.eql true
+						cache.get(key).should.eql 42
+					cache.keys().should.eql keys
+					cache.getStats().keys.should.eql keys.length
+					cache.getStats().vsize.should.eql 8 * keys.length
+					cache.getStats().ksize.should.eql keys.join("").length
+					cache.set("__proto__", 43).should.eql true
+					cache.getStats().keys.should.eql keys.length
+					cache.del(keys).should.eql keys.length
+					cache.getStats().keys.should.eql 0
+					cache.getStats().ksize.should.eql 0
+					cache.getStats().vsize.should.eql 0
+					return
+
+				it "returns __proto__ as an own mget value (useClones=#{useClones})", () ->
+					cache = new nodeCache({ checkperiod: 0, useClones })
+					value = { answer: 42 }
+					cache.set "__proto__", value
+					result = cache.mget ["__proto__", "__proto__"]
+					Object.getPrototypeOf(result).should.equal Object.prototype
+					Object.keys(result).should.eql ["__proto__"]
+					result.__proto__.should.eql value
+					result.__proto__.answer = 7
+					cache.get("__proto__").answer.should.eql(if useClones then 42 else 7)
+					return
+
+		it "keeps literal keys after flushAll and expiration", () ->
+			cache = new nodeCache({ checkperiod: 0 })
+			cache.set "__proto__", 1
+			cache.flushAll false
+			cache.has("constructor").should.eql false
+			cache.keys().should.eql []
+			cache.set "__proto__", 2, -1
+			expired = []
+			cache.on "expired", (key, value) -> expired.push [key, value]
+			should.equal cache.get("__proto__"), undefined
+			expired.should.eql [["__proto__", 2]]
+			cache.keys().should.eql []
+			cache.getStats().keys.should.eql 0
+			return
+
 	after ->
 		txt = "Benchmark node@#{process.version}:"
 		for type, ops of BENCH
@@ -658,7 +718,7 @@ describe "`#{pkg.name}@#{pkg.version}` on `node@#{process.version}`", () ->
 			localCache.flushAll false
 
 			0.should.eql localCache.getStats().keys
-			{}.should.eql localCache.data
+			Object.keys(localCache.data).should.eql []
 			return
 		return
 	
