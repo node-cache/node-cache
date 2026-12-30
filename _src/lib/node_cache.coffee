@@ -9,7 +9,7 @@ module.exports = class NodeCache extends EventEmitter
 		@_initErrors()
 
 		# container for cached data
-		@data = {}
+		@data = Object.create(null)
 
 		# module options
 		@options = Object.assign(
@@ -133,7 +133,14 @@ module.exports = class NodeCache extends EventEmitter
 			# get data and increment stats
 			if @data[ key ]? and @_check( key, @data[ key ] )
 				@stats.hits++
-				oRet[ key ] = @_unwrap( @data[ key ] )
+				if key is "__proto__"
+					Object.defineProperty oRet, key,
+						value: @_unwrap( @data[ key ] )
+						enumerable: true
+						writable: true
+						configurable: true
+				else
+					oRet[ key ] = @_unwrap( @data[ key ] )
 			else
 				# if not found return a error
 				@stats.misses++
@@ -498,7 +505,7 @@ module.exports = class NodeCache extends EventEmitter
 		# parameter just for testing
 
 		# set data empty
-		@data = {}
+		@data = Object.create(null)
 
 		# reset stats
 		@stats =
